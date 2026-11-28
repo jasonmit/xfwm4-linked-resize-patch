@@ -1,7 +1,7 @@
 # Linked resize for Xfwm4
 
 Drag the edge between two snapped windows to resize both. This patch targets
-Xfwm4 **4.20.0** on **X11**.
+Xfwm4 **4.20.0** on **X11**. Tested on Ubuntu 26.04 with Xfce on X11.
 
 ![Two blank Brave windows resize together as the blue divider is dragged left and right](assets/linked-resize.gif)
 
@@ -26,7 +26,9 @@ then configure and build as usual.
 
 ## Try it
 
-From your running Xfce X11 session:
+`build.sh` installs the binary. Run this command from your Xfce X11 session
+to switch window managers for the current session. It doesn't configure
+future logins.
 
 ```sh
 nohup "$HOME/.local/opt/xfwm4-linked-resize-4.20.0/bin/xfwm4" --replace \
