@@ -54,5 +54,27 @@ nohup /usr/bin/xfwm4 --replace \
 APT updates Ubuntu's binary separately. To pick up new Xfwm4 fixes, rebuild
 with a patch tested against the newer source.
 
+## Use it at login (optional)
+
+After trying the build, set it as Xfce's default window manager for new X11
+sessions:
+
+```sh
+xfconf-query -c xfce4-session -p /sessions/Failsafe/Client0_Command \
+  -a -t string -s "$HOME/.local/opt/xfwm4-linked-resize-4.20.0/bin/xfwm4"
+```
+
+Use your actual install path if you chose a different prefix. A saved Xfce
+session can override this default. If it does, clear the saved session in
+**Settings → Session and Startup → Saved Sessions**, then log out without
+saving the session and log back in.
+
+To restore the distro default for future logins, run this before removing
+the patched build:
+
+```sh
+xfconf-query -c xfce4-session -p /sessions/Failsafe/Client0_Command -r
+```
+
 [Upstream feature request](https://gitlab.xfce.org/xfce/xfwm4/-/issues/386) ·
 [Xfwm4 source](https://gitlab.xfce.org/xfce/xfwm4) · [License](COPYING)
