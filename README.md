@@ -3,7 +3,7 @@
 Drag the edge between two snapped windows to resize both. This patch targets
 Xfwm4 **4.20.0** on **X11**.
 
-![Blue drag divider between two side-by-side Xfce windows](assets/linked-resize.png)
+![Two blank Brave windows resize together as the blue divider is dragged left and right](assets/linked-resize.gif)
 
 ## Build on Ubuntu
 
