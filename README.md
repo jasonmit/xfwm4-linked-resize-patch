@@ -1,0 +1,56 @@
+# Linked resize for Xfwm4
+
+Drag the edge between two snapped windows to resize both. This patch targets
+Xfwm4 **4.20.0** on **X11**.
+
+![Blue drag divider between two side-by-side Xfce windows](assets/linked-resize.png)
+
+## Build on Ubuntu
+
+```sh
+sudo apt install build-essential pkg-config gettext curl bzip2 patch \
+  libgtk-3-dev libxfce4ui-2-dev libxfconf-0-dev libwnck-3-dev \
+  libxinerama-dev libxres-dev libxdamage-dev libxcomposite-dev \
+  libxpresent-dev libxrandr-dev libepoxy-dev libstartup-notification0-dev
+./build.sh
+```
+
+`build.sh` checks the official tarball's SHA-256, applies the patch, runs
+`make check`, and installs to `~/.local/opt/xfwm4-linked-resize-4.20.0`.
+To install elsewhere, pass the absolute path of a new directory.
+
+Building manually? Apply the [standalone patch](patches/xfwm4-4.20.0-linked-resize.patch)
+with `patch --fuzz=0 -p1` from the root of the extracted
+[4.20.0 tarball](https://archive.xfce.org/src/xfce/xfwm4/4.20/xfwm4-4.20.0.tar.bz2),
+then configure and build as usual.
+
+## Try it
+
+From your running Xfce X11 session:
+
+```sh
+nohup "$HOME/.local/opt/xfwm4-linked-resize-4.20.0/bin/xfwm4" --replace \
+  >"$HOME/.cache/xfwm4-linked-resize.log" 2>&1 </dev/null &
+```
+
+Snap two windows to opposite halves of the same monitor, then left-drag
+their shared edge. The bar uses the GTK selection color and stops at either
+window's size limit. **Escape** cancels the drag.
+
+Re-snap windows that were tiled before switching builds. Linked resize
+requires full-height tiles and live resizing (turn off **Hide content of
+windows when resizing**). Windows with aspect-ratio constraints or
+multi-pixel width increments resize independently.
+
+To switch back to Ubuntu's build:
+
+```sh
+nohup /usr/bin/xfwm4 --replace \
+  >"$HOME/.cache/xfwm4-rollback.log" 2>&1 </dev/null &
+```
+
+APT updates Ubuntu's binary separately. To pick up new Xfwm4 fixes, rebuild
+with a patch tested against the newer source.
+
+[Upstream feature request](https://gitlab.xfce.org/xfce/xfwm4/-/issues/386) ·
+[Xfwm4 source](https://gitlab.xfce.org/xfce/xfwm4) · [License](COPYING)
