@@ -1,7 +1,11 @@
 # Linked resize for Xfwm4
 
-Drag the edge between two snapped windows to resize both. This patch targets
-Xfwm4 **4.20.0** on **X11**. Tested on Ubuntu 26.04 with Xfce on X11.
+I adjust window splits throughout the day,
+and resizing each window separately gets old. This patch lets me drag the
+shared edge to resize both windows and snap a replacement into the gap when
+one closes.
+
+Targets Xfwm4 **4.20.0** on **X11**. Tested on Ubuntu 26.04 with Xfce.
 
 ![Brave windows resize side by side and top to bottom. A replacement window snaps into the gap left by a closed window.](assets/linked-resize-both-directions.gif)
 
