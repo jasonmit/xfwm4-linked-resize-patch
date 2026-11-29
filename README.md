@@ -76,5 +76,9 @@ the patched build:
 xfconf-query -c xfce4-session -p /sessions/Failsafe/Client0_Command -r
 ```
 
+## Install with a coding agent
+
+> Follow [AGENT_SETUP.md](https://github.com/jasonmit/xfwm4-linked-resize-patch/blob/main/AGENT_SETUP.md) to help me build and try this patch on my Xfce desktop.
+
 [Upstream feature request](https://gitlab.xfce.org/xfce/xfwm4/-/issues/386) ·
 [Xfwm4 source](https://gitlab.xfce.org/xfce/xfwm4) · [License](COPYING)
