@@ -12,6 +12,8 @@
    [enabling the build at login](README.md#use-it-at-login-optional). Use
    the actual install path. Record the old login setting before changing
    it, and verify the running executable after a live switch.
+5. Offer the [Super+Arrow snap shortcuts](README.md#snap-shortcuts-optional).
+   Check for conflicts and ask before changing existing bindings.
 
 Report the install path, what passed, and where the build is active.
 Include the relevant rollback instructions.

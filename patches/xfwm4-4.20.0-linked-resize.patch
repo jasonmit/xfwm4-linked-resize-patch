@@ -1,52 +1,62 @@
 diff --git a/src/client.c b/src/client.c
-index 2b85066..6e7f8c1 100644
+index 2b85066..cc64753 100644
 --- a/src/client.c
 +++ b/src/client.c
-@@ -3288,10 +3288,68 @@ clientNewMaxState (Client *c, XWindowChanges *wc, int mode)
+@@ -3288,10 +3288,80 @@ clientNewMaxState (Client *c, XWindowChanges *wc, int mode)
      }
  }
  
 +static gint
-+clientVacantTileWidth (Client *c, GdkRectangle full, tilePositionType tile)
++clientVacantTileSize (Client *c, GdkRectangle full, tilePositionType tile)
 +{
-+    gboolean left = tile == TILE_LEFT;
-+    tilePositionType opposite = left ? TILE_RIGHT : TILE_LEFT;
-+    gint available = full.width;
++    gboolean vertical = tile == TILE_UP || tile == TILE_DOWN;
++    gboolean leading = tile == TILE_LEFT || tile == TILE_UP;
++    tilePositionType opposite = vertical ? (leading ? TILE_DOWN : TILE_UP)
++                                         : (leading ? TILE_RIGHT : TILE_LEFT);
++    gint length = vertical ? full.height : full.width;
++    gint available = length;
 +    GList *item;
 +
 +    for (item = c->screen_info->windows_stack; item; item = item->next)
 +    {
 +        Client *peer = item->data;
-+        gint start, end;
++        gint start, end, cross_start, cross_size;
 +
 +        if (peer == c || peer->win_workspace != c->win_workspace ||
 +            (peer->tile_mode != tile && peer->tile_mode != opposite) ||
 +            !FLAG_TEST (peer->xfwm_flags, XFWM_FLAG_VISIBLE) ||
-+            FLAG_TEST (peer->flags, CLIENT_FLAG_FULLSCREEN | CLIENT_FLAG_SHADED) ||
-+            frameExtentY (peer) != full.y || frameExtentHeight (peer) != full.height)
++            FLAG_TEST (peer->flags, CLIENT_FLAG_FULLSCREEN | CLIENT_FLAG_SHADED))
 +        {
 +            continue;
 +        }
 +
-+        start = frameExtentX (peer) - full.x;
-+        end = start + frameExtentWidth (peer);
-+        if (start < 0 || end > full.width || start >= end)
++        cross_start = vertical ? frameExtentX (peer) : frameExtentY (peer);
++        cross_size = vertical ? frameExtentWidth (peer) : frameExtentHeight (peer);
++        if (cross_start != (vertical ? full.x : full.y) ||
++            cross_size != (vertical ? full.width : full.height))
++        {
++            continue;
++        }
++
++        start = vertical ? frameExtentY (peer) - full.y : frameExtentX (peer) - full.x;
++        end = start + (vertical ? frameExtentHeight (peer) : frameExtentWidth (peer));
++        if (start < 0 || end > length || start >= end)
 +        {
 +            continue;
 +        }
 +
 +        /* Only inherit a split when the requested side is vacant. */
-+        if (peer->tile_mode == tile && (left ? start == 0 : end == full.width))
++        if (peer->tile_mode == tile && (leading ? start == 0 : end == length))
 +        {
 +            return 0;
 +        }
-+        if (peer->tile_mode == opposite && (left ? end == full.width : start == 0))
++        if (peer->tile_mode == opposite && (leading ? end == length : start == 0))
 +        {
-+            available = MIN (available, left ? start : full.width - end);
++            available = MIN (available, leading ? start : length - end);
 +        }
 +    }
 +
-+    return available == full.width ? 0 : available;
++    return available == length ? 0 : available;
 +}
 +
  static gboolean
@@ -55,24 +65,40 @@ index 2b85066..6e7f8c1 100644
 +                   gboolean reuse_split)
  {
      GdkRectangle full = clientMaxSpaceForGeometry (c, rect);
-+    gint split = full.width / 2;
++    gboolean vertical = tile == TILE_UP || tile == TILE_DOWN;
++    gint length = vertical ? full.height : full.width;
++    gint split = length / 2;
 +
-+    if (reuse_split && (tile == TILE_LEFT || tile == TILE_RIGHT))
++    if (reuse_split && (vertical || tile == TILE_LEFT || tile == TILE_RIGHT))
 +    {
-+        gint available = clientVacantTileWidth (c, full, tile);
-+        gint width = available - frameExtentLeft (c) - frameExtentRight (c);
-+        gint height = full.height - frameExtentTop (c) - frameExtentBottom (c);
++        gint available = clientVacantTileSize (c, full, tile);
++        gint width = (vertical ? full.width : available) - frameExtentLeft (c) - frameExtentRight (c);
++        gint height = (vertical ? available : full.height) - frameExtentTop (c) - frameExtentBottom (c);
 +
 +        if (available > 0 && clientCheckWidth (c, width, FALSE) == width &&
 +            clientCheckHeight (c, height, FALSE) == height)
 +        {
-+            split = tile == TILE_LEFT ? available : full.width - available;
++            split = (tile == TILE_LEFT || tile == TILE_UP) ? available : length - available;
 +        }
 +    }
  
      switch (tile)
      {
-@@ -3310,13 +3368,13 @@ clientNewTileSize (Client *c, XWindowChanges *wc, GdkRectangle rect, tilePositio
+@@ -3299,24 +3369,24 @@ clientNewTileSize (Client *c, XWindowChanges *wc, GdkRectangle rect, tilePositio
+             wc->x = full.x + frameExtentLeft (c);
+             wc->y = full.y + frameExtentTop (c);
+             wc->width = full.width - frameExtentLeft (c) - frameExtentRight (c);
+-            wc->height = full.height / 2 - frameExtentTop (c) - frameExtentBottom (c);
++            wc->height = split - frameExtentTop (c) - frameExtentBottom (c);
+             break;
+         case TILE_DOWN:
+             wc->x = full.x + frameExtentLeft (c);
+-            wc->y = full.y + full.height / 2 + frameExtentTop (c);
++            wc->y = full.y + split + frameExtentTop (c);
+             wc->width = full.width - frameExtentLeft (c) - frameExtentRight (c);
+-            wc->height = full.height - full.height / 2 - frameExtentTop (c) - frameExtentBottom (c);
++            wc->height = full.height - split - frameExtentTop (c) - frameExtentBottom (c);
+             break;
          case TILE_LEFT:
              wc->x = full.x + frameExtentLeft (c);
              wc->y = full.y + frameExtentTop (c);
@@ -89,7 +115,7 @@ index 2b85066..6e7f8c1 100644
              wc->height = full.height - frameExtentTop (c) - frameExtentBottom (c);
              break;
          case TILE_DOWN_LEFT:
-@@ -3742,7 +3800,7 @@ clientTile (Client *c, gint cx, gint cy, tilePositionType tile, gboolean send_co
+@@ -3742,7 +3812,7 @@ clientTile (Client *c, gint cx, gint cy, tilePositionType tile, gboolean send_co
  
      old_flags = c->flags;
      FLAG_UNSET (c->flags, CLIENT_FLAG_MAXIMIZED);
@@ -98,7 +124,7 @@ index 2b85066..6e7f8c1 100644
      {
          c->flags = old_flags;
          return FALSE;
-@@ -3842,7 +3900,7 @@ clientRecomputeTileSize (Client *c)
+@@ -3842,7 +3912,7 @@ clientRecomputeTileSize (Client *c)
                                  frameY (c) + frameHeight (c) / 2,
                                  &rect);
  
@@ -108,10 +134,30 @@ index 2b85066..6e7f8c1 100644
          return;
      }
 diff --git a/src/events.c b/src/events.c
-index 33d67cc..2dcd36a 100644
+index 33d67cc..ba1ec99 100644
 --- a/src/events.c
 +++ b/src/events.c
-@@ -1033,9 +1033,17 @@ handleButtonPress (DisplayInfo *display_info, XfwmEventButton *event)
+@@ -963,7 +963,18 @@ handleButtonPress (DisplayInfo *display_info, XfwmEventButton *event)
+         }
+         else if (win == MYWINDOW_XWINDOW (c->title))
+         {
+-            titleButton (c, state, event);
++            int split_handle = event->button == Button1 && !state && c->tile_mode == TILE_DOWN
++                ? clientGetSplitResizeHandle (c, event->x_root, event->y_root)
++                : NO_HANDLE;
++
++            if (split_handle != NO_HANDLE)
++            {
++                clientResize (c, split_handle, event);
++            }
++            else
++            {
++                titleButton (c, state, event);
++            }
+         }
+         else if (win == MYWINDOW_XWINDOW (c->buttons[MENU_BUTTON]))
+         {
+@@ -1033,9 +1044,17 @@ handleButtonPress (DisplayInfo *display_info, XfwmEventButton *event)
          }
          else if (event->meta.window == c->window)
          {
@@ -132,13 +178,13 @@ index 33d67cc..2dcd36a 100644
              {
                  if (!(c->type & WINDOW_TYPE_DONT_FOCUS))
                  {
-@@ -2892,4 +2900,3 @@ initPerDisplayCallbacks (DisplayInfo *display_info)
+@@ -2892,4 +2911,3 @@ initPerDisplayCallbacks (DisplayInfo *display_info)
                        G_CALLBACK (refresh_font_cb), (gpointer) (display_info),
                        NULL);
  }
 -
 diff --git a/src/moveresize.c b/src/moveresize.c
-index 468215e..77b5e91 100644
+index 468215e..dc252bf 100644
 --- a/src/moveresize.c
 +++ b/src/moveresize.c
 @@ -41,6 +41,7 @@
@@ -157,7 +203,7 @@ index 468215e..77b5e91 100644
  #include "event_filter.h"
  #include "wireframe.h"
  #include "workspaces.h"
-@@ -91,6 +93,11 @@ struct _MoveResizeData
+@@ -91,6 +93,12 @@ struct _MoveResizeData
      gint oldw, oldh;
      gint handle;
      Poswin *poswin;
@@ -165,27 +211,44 @@ index 468215e..77b5e91 100644
 +    Window resize_divider;
 +    gboolean resize_divider_color_allocated;
 +    unsigned long resize_divider_pixel;
-+    gint peer_x, peer_width;
++    gboolean vertical_split;
++    gint peer_position, peer_size;
  };
  
  static int
-@@ -1370,6 +1377,192 @@ clientResizeConfigure (Client *c, int pw, int ph)
+@@ -1370,6 +1378,236 @@ clientResizeConfigure (Client *c, int pw, int ph)
  #endif /* HAVE_XSYNC */
  }
  
++static const struct
++{
++    tilePositionType peer;
++    int handle;
++} split_tiles[] = {
++    [TILE_LEFT] = { TILE_RIGHT, CORNER_COUNT + SIDE_RIGHT },
++    [TILE_RIGHT] = { TILE_LEFT, CORNER_COUNT + SIDE_LEFT },
++    [TILE_UP] = { TILE_DOWN, CORNER_COUNT + SIDE_BOTTOM },
++    [TILE_DOWN] = { TILE_UP, CORNER_COUNT + SIDE_TOP }
++};
++
 +static gboolean
-+clientCanResizeSplit (Client *c)
++clientCanResizeSplit (Client *c, gboolean vertical)
 +{
 +    return FLAG_TEST_ALL (c->xfwm_flags, XFWM_FLAG_HAS_RESIZE | XFWM_FLAG_IS_RESIZABLE |
 +                                       XFWM_FLAG_VISIBLE)
 +        && !FLAG_TEST (c->flags, CLIENT_FLAG_FULLSCREEN | CLIENT_FLAG_SHADED)
 +        && !(c->size->flags & PAspect)
-+        && (!(c->size->flags & PResizeInc) || c->size->width_inc <= 1);
++        && (!(c->size->flags & PResizeInc) ||
++            (vertical ? c->size->height_inc : c->size->width_inc) <= 1);
 +}
 +
 +static int
-+clientSplitEdge (Client *c)
++clientSplitEdge (Client *c, gboolean vertical)
 +{
++    if (vertical)
++    {
++        return frameExtentY (c) + (c->tile_mode == TILE_UP ? frameExtentHeight (c) : 0);
++    }
 +    return frameExtentX (c) + (c->tile_mode == TILE_LEFT ? frameExtentWidth (c) : 0);
 +}
 +
@@ -194,50 +257,44 @@ index 468215e..77b5e91 100644
 +{
 +    ScreenInfo *screen_info = c->screen_info;
 +    GdkRectangle monitor, peer_monitor;
-+    tilePositionType peer_tile;
-+    gboolean left = c->tile_mode == TILE_LEFT;
-+    int edge, top, height;
++    tilePositionType tile = c->tile_mode;
++    gboolean vertical = tile == TILE_UP || tile == TILE_DOWN;
++    int edge;
 +    GList *item;
 +
-+    if (left && handle == CORNER_COUNT + SIDE_RIGHT)
-+    {
-+        peer_tile = TILE_RIGHT;
-+    }
-+    else if (c->tile_mode == TILE_RIGHT && handle == CORNER_COUNT + SIDE_LEFT)
-+    {
-+        peer_tile = TILE_LEFT;
-+    }
-+    else
++    if (tile == TILE_NONE || tile >= G_N_ELEMENTS (split_tiles) ||
++        handle != split_tiles[tile].handle || !clientCanResizeSplit (c, vertical))
 +    {
 +        return NULL;
 +    }
 +
-+    if (!clientCanResizeSplit (c))
-+    {
-+        return NULL;
-+    }
-+
-+    edge = clientSplitEdge (c);
-+    top = frameExtentY (c);
-+    height = frameExtentHeight (c);
++    edge = clientSplitEdge (c, vertical);
 +    myScreenFindMonitorAtPoint (screen_info, frameExtentX (c) + frameExtentWidth (c) / 2,
-+                                top + height / 2, &monitor);
++                                frameExtentY (c) + frameExtentHeight (c) / 2, &monitor);
 +
 +    for (item = g_list_last (screen_info->windows_stack); item; item = item->prev)
 +    {
 +        Client *peer = item->data;
 +
-+        if (peer->tile_mode != peer_tile || peer->win_workspace != c->win_workspace ||
-+            clientSplitEdge (peer) != edge ||
-+            frameExtentY (peer) != top || frameExtentHeight (peer) != height ||
-+            !clientCanResizeSplit (peer) ||
++        if (peer->tile_mode != split_tiles[tile].peer || peer->win_workspace != c->win_workspace ||
++            clientSplitEdge (peer, vertical) != edge ||
++            !clientCanResizeSplit (peer, vertical) ||
 +            FLAG_TEST (peer->xfwm_flags, XFWM_FLAG_MOVING_RESIZING))
 +        {
 +            continue;
 +        }
 +
++        if (vertical ? (frameExtentX (peer) != frameExtentX (c) ||
++                        frameExtentWidth (peer) != frameExtentWidth (c))
++                     : (frameExtentY (peer) != frameExtentY (c) ||
++                        frameExtentHeight (peer) != frameExtentHeight (c)))
++        {
++            continue;
++        }
++
 +        myScreenFindMonitorAtPoint (screen_info, frameExtentX (peer) + frameExtentWidth (peer) / 2,
-+                                    top + height / 2, &peer_monitor);
++                                    frameExtentY (peer) + frameExtentHeight (peer) / 2,
++                                    &peer_monitor);
 +        if (gdk_rectangle_equal (&monitor, &peer_monitor))
 +        {
 +            return peer;
@@ -250,21 +307,26 @@ index 468215e..77b5e91 100644
 +int
 +clientGetSplitResizeHandle (Client *c, int x_root, int y_root)
 +{
-+    int handle, top;
++    tilePositionType tile = c->tile_mode;
++    gboolean vertical = tile == TILE_UP || tile == TILE_DOWN;
++    int handle, along, across, start, span;
 +
-+    if (!FLAG_TEST (c->flags, CLIENT_FLAG_HAS_FRAME_EXTENTS) ||
-+        c->screen_info->params->box_resize ||
-+        (c->tile_mode != TILE_LEFT && c->tile_mode != TILE_RIGHT))
++    if ((!FLAG_TEST (c->flags, CLIENT_FLAG_HAS_FRAME_EXTENTS) && tile != TILE_DOWN) ||
++        c->screen_info->params->box_resize || tile == TILE_NONE ||
++        tile >= G_N_ELEMENTS (split_tiles))
 +    {
 +        return NO_HANDLE;
 +    }
 +
-+    handle = CORNER_COUNT + (c->tile_mode == TILE_LEFT ? SIDE_RIGHT : SIDE_LEFT);
-+    top = frameExtentY (c);
++    handle = split_tiles[tile].handle;
++    along = vertical ? y_root : x_root;
++    across = vertical ? x_root : y_root;
++    start = vertical ? frameExtentX (c) : frameExtentY (c);
++    span = vertical ? frameExtentWidth (c) : frameExtentHeight (c);
 +
-+    /* Client-drawn borders may have no Xfwm edge window at the visible seam. */
-+    if (ABS (x_root - clientSplitEdge (c)) <= 4 &&
-+        y_root >= top && y_root < top + frameExtentHeight (c) &&
++    /* Client-drawn borders and title bars may cover the visible seam. */
++    if (ABS (along - clientSplitEdge (c, vertical)) <= 4 &&
++        across >= start && across < start + span &&
 +        clientFindResizePeer (c, handle))
 +    {
 +        return handle;
@@ -273,7 +335,22 @@ index 468215e..77b5e91 100644
 +    return NO_HANDLE;
 +}
 +
-+enum { RESIZE_DIVIDER_WIDTH = 5 };
++enum { RESIZE_DIVIDER_THICKNESS = 5 };
++
++static GdkRectangle
++clientResizeDividerBounds (MoveResizeData *data)
++{
++    Client *c = data->c;
++    int edge = clientSplitEdge (c, data->vertical_split) - RESIZE_DIVIDER_THICKNESS / 2;
++
++    if (data->vertical_split)
++    {
++        return (GdkRectangle) { frameExtentX (c), edge, frameExtentWidth (c),
++                                RESIZE_DIVIDER_THICKNESS };
++    }
++    return (GdkRectangle) { edge, frameExtentY (c), RESIZE_DIVIDER_THICKNESS,
++                            frameExtentHeight (c) };
++}
 +
 +static void
 +clientCreateResizeDivider (MoveResizeData *data)
@@ -281,18 +358,20 @@ index 468215e..77b5e91 100644
 +    Client *c = data->c;
 +    ScreenInfo *screen_info = c->screen_info;
 +    Display *dpy = myScreenGetXDisplay (screen_info);
-+    int height = frameExtentHeight (c);
++    GdkRectangle bounds = clientResizeDividerBounds (data);
 +    const int border = 1;
-+    const int inner_width = RESIZE_DIVIDER_WIDTH - 2 * border;
++    int inner_width = bounds.width - 2 * border;
++    int inner_height = bounds.height - 2 * border;
 +    XSetWindowAttributes attrs;
 +    GdkRGBA accent;
 +    XColor color;
 +    XRectangle shape[] = {
-+        { 0, -border, inner_width, height },
-+        { -border, 0, RESIZE_DIVIDER_WIDTH, height - 2 * border }
++        { 0, -border, inner_width, bounds.height },
++        { -border, 0, bounds.width, inner_height }
 +    };
 +
-+    if (height <= 2 * border || !myDisplayHaveShapeInput (screen_info->display_info))
++    if (inner_width <= 0 || inner_height <= 0 ||
++        !myDisplayHaveShapeInput (screen_info->display_info))
 +    {
 +        return;
 +    }
@@ -314,8 +393,7 @@ index 468215e..77b5e91 100644
 +        }
 +    }
 +    data->resize_divider = XCreateWindow (dpy, screen_info->xroot,
-+                                         clientSplitEdge (c) - RESIZE_DIVIDER_WIDTH / 2,
-+                                         frameExtentY (c), inner_width, height - 2 * border,
++                                         bounds.x, bounds.y, inner_width, inner_height,
 +                                         border, CopyFromParent, InputOutput, CopyFromParent,
 +                                         CWOverrideRedirect | CWBackPixel | CWBorderPixel,
 +                                         &attrs);
@@ -333,36 +411,49 @@ index 468215e..77b5e91 100644
 +clientResizeSplit (MoveResizeData *data, Client *peer, int delta)
 +{
 +    Client *c = data->c;
-+    gboolean left = c->tile_mode == TILE_LEFT;
-+    int width_change = left ? delta : -delta;
-+    int c_width = clientCheckWidth (c, data->ow + width_change, FALSE);
-+    int peer_width = clientCheckWidth (peer, data->peer_width - (c_width - data->ow), FALSE);
++    gboolean vertical = data->vertical_split;
++    gboolean leading = c->tile_mode == TILE_LEFT || c->tile_mode == TILE_UP;
++    int original_size = vertical ? data->oh : data->ow;
++    int size_change = leading ? delta : -delta;
++    int (*check_size) (Client *, int, gboolean) = vertical ? clientCheckHeight : clientCheckWidth;
++    int size = check_size (c, original_size + size_change, FALSE);
++    int peer_size = check_size (peer, data->peer_size - (size - original_size), FALSE);
 +    XWindowChanges changes;
 +
-+    /* Both original widths were valid. Clamp to the tighter of the two bounds. */
-+    width_change = data->peer_width - peer_width;
-+    delta = left ? width_change : -width_change;
++    /* Both original sizes were valid. Clamp to the tighter of the two bounds. */
++    size_change = data->peer_size - peer_size;
++    delta = leading ? size_change : -size_change;
 +
-+    c->x = data->ox + (left ? 0 : delta);
-+    changes.x = c->x;
-+    changes.width = data->ow + width_change;
-+    clientConfigure (c, &changes, CWX | CWWidth, NO_CFG_FLAG);
-+
-+    changes.x = data->peer_x + (left ? delta : 0);
-+    changes.width = peer_width;
-+    clientConfigure (peer, &changes, CWX | CWWidth, NO_CFG_FLAG);
++    if (vertical)
++    {
++        changes.y = c->y = data->oy + (leading ? 0 : delta);
++        changes.height = original_size + size_change;
++        clientConfigure (c, &changes, CWY | CWHeight, NO_CFG_FLAG);
++        changes.y = data->peer_position + (leading ? delta : 0);
++        changes.height = peer_size;
++        clientConfigure (peer, &changes, CWY | CWHeight, NO_CFG_FLAG);
++    }
++    else
++    {
++        changes.x = c->x = data->ox + (leading ? 0 : delta);
++        changes.width = original_size + size_change;
++        clientConfigure (c, &changes, CWX | CWWidth, NO_CFG_FLAG);
++        changes.x = data->peer_position + (leading ? delta : 0);
++        changes.width = peer_size;
++        clientConfigure (peer, &changes, CWX | CWWidth, NO_CFG_FLAG);
++    }
 +
 +    if (data->resize_divider != None)
 +    {
-+        XMoveWindow (myScreenGetXDisplay (c->screen_info), data->resize_divider,
-+                     clientSplitEdge (c) - RESIZE_DIVIDER_WIDTH / 2, frameExtentY (c));
++        GdkRectangle bounds = clientResizeDividerBounds (data);
++        XMoveWindow (myScreenGetXDisplay (c->screen_info), data->resize_divider, bounds.x, bounds.y);
 +    }
 +}
 +
  static eventFilterStatus
  clientResizeEventFilter (XfwmEvent *event, gpointer data)
  {
-@@ -1382,6 +1575,7 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
+@@ -1382,6 +1620,7 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
      int cx, cy;
      int move_top, move_bottom, move_left, move_right;
      gboolean resizing;
@@ -370,7 +461,7 @@ index 468215e..77b5e91 100644
      int right_edge; /* -Cliff */
      int bottom_edge; /* -Cliff */
  
-@@ -1398,6 +1592,8 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
+@@ -1398,6 +1637,8 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
       * we use XFWM_FLAG_MOVING_RESIZING for that.
       */
      resizing = FLAG_TEST (c->xfwm_flags, XFWM_FLAG_MOVING_RESIZING);
@@ -379,7 +470,7 @@ index 468215e..77b5e91 100644
  
      cx = frameExtentX (c) + (frameExtentWidth (c) / 2);
      cy = frameExtentY (c) + (frameExtentHeight (c) / 2);
-@@ -1437,6 +1633,13 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
+@@ -1437,6 +1678,13 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
              myDisplayUpdateCurrentTime (display_info, event);
          }
  
@@ -393,7 +484,7 @@ index 468215e..77b5e91 100644
          key_width_inc = c->size->width_inc;
          key_height_inc = c->size->height_inc;
  
-@@ -1512,7 +1715,11 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
+@@ -1512,7 +1760,11 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
              c->y = passdata->cancel_y;
              c->width = passdata->cancel_w;
              c->height = passdata->cancel_h;
@@ -406,7 +497,7 @@ index 468215e..77b5e91 100644
              {
                  if (passdata->wireframe)
                  {
-@@ -1546,6 +1753,18 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
+@@ -1546,6 +1798,20 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
          {
              resizing = FALSE;
          }
@@ -414,7 +505,9 @@ index 468215e..77b5e91 100644
 +        {
 +            if (peer && resizing)
 +            {
-+                clientResizeSplit (passdata, peer, event->motion.x_root - passdata->mx);
++                int delta = passdata->vertical_split ? event->motion.y_root - passdata->my
++                                                    : event->motion.x_root - passdata->mx;
++                clientResizeSplit (passdata, peer, delta);
 +            }
 +            else
 +            {
@@ -425,7 +518,7 @@ index 468215e..77b5e91 100644
          if (!passdata->grab && use_xor_resize(screen_info))
          {
              myDisplayGrabServer (display_info);
-@@ -1657,6 +1876,12 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
+@@ -1657,6 +1923,12 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
              clientDrawOutline (c);
          }
      }
@@ -438,7 +531,7 @@ index 468215e..77b5e91 100644
      else if (event->meta.type == XFWM_EVENT_CROSSING && event->crossing.enter)
      {
          /* Ignore enter events */
-@@ -1666,6 +1891,7 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
+@@ -1666,6 +1938,7 @@ clientResizeEventFilter (XfwmEvent *event, gpointer data)
          status = EVENT_FILTER_CONTINUE;
      }
  
@@ -446,7 +539,7 @@ index 468215e..77b5e91 100644
      TRACE ("leaving");
  
      if (!resizing)
-@@ -1683,6 +1909,7 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
+@@ -1683,6 +1956,7 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
      ScreenInfo *screen_info;
      DisplayInfo *display_info;
      MoveResizeData passdata;
@@ -454,7 +547,7 @@ index 468215e..77b5e91 100644
      int w_orig, h_orig;
      Cursor cursor;
      gboolean g1, g2;
-@@ -1730,6 +1957,9 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
+@@ -1730,6 +2004,9 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
      passdata.button = AnyButton;
      passdata.handle = handle;
      passdata.wireframe = NULL;
@@ -464,7 +557,7 @@ index 468215e..77b5e91 100644
      w_orig = c->width;
      h_orig = c->height;
  
-@@ -1738,6 +1968,16 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
+@@ -1738,6 +2015,17 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
          passdata.button = event->button;
          passdata.mx = event->x_root;
          passdata.my = event->y_root;
@@ -474,14 +567,15 @@ index 468215e..77b5e91 100644
 +            if (peer)
 +            {
 +                passdata.resize_peer = peer->window;
-+                passdata.peer_x = peer->x;
-+                passdata.peer_width = peer->width;
++                passdata.vertical_split = c->tile_mode == TILE_UP || c->tile_mode == TILE_DOWN;
++                passdata.peer_position = passdata.vertical_split ? peer->y : peer->x;
++                passdata.peer_size = passdata.vertical_split ? peer->height : peer->width;
 +            }
 +        }
      }
      else
      {
-@@ -1798,10 +2038,24 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
+@@ -1798,10 +2086,24 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
  
      FLAG_SET (c->xfwm_flags, XFWM_FLAG_MOVING_RESIZING);
      TRACE ("entering resize loop");
@@ -506,7 +600,7 @@ index 468215e..77b5e91 100644
      if (passdata.client_gone)
      {
          goto resize_cleanup;
-@@ -1816,7 +2070,7 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
+@@ -1816,7 +2118,7 @@ clientResize (Client * c, int handle, XfwmEventButton *event)
      /* Set window opacity to its original value */
      clientSetOpacity (c, c->opacity, OPACITY_RESIZE, 0);
  

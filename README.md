@@ -3,7 +3,7 @@
 Drag the edge between two snapped windows to resize both. This patch targets
 Xfwm4 **4.20.0** on **X11**. Tested on Ubuntu 26.04 with Xfce on X11.
 
-![Two Brave windows resize together. After the left window closes, a new window snaps into the same gap.](assets/linked-resize.gif)
+![Brave windows resize side by side and top to bottom. A replacement window snaps into the gap left by a closed window.](assets/linked-resize-both-directions.gif)
 
 ## Build on Ubuntu
 
@@ -35,18 +35,18 @@ nohup "$HOME/.local/opt/xfwm4-linked-resize-4.20.0/bin/xfwm4" --replace \
   >"$HOME/.cache/xfwm4-linked-resize.log" 2>&1 </dev/null &
 ```
 
-Snap two windows to opposite halves of the same monitor, then left-drag
+Snap two windows left/right or top/bottom on the same monitor, then left-drag
 their shared edge. The bar uses the GTK selection color and stops at either
 window's size limit. **Escape** cancels the drag.
 
 Move or close one window in a resized pair, then snap a replacement to
-that side to keep the split. If the replacement can't fit, it snaps to
-half width.
+that side to keep the split. If it can't fit, Xfwm4 uses the usual 50/50 snap.
 
 Re-snap windows that were tiled before switching builds. Linked resize
-requires full-height tiles and live resizing (turn off **Hide content of
-windows when resizing**). Windows with aspect-ratio constraints or
-multi-pixel width increments resize independently.
+requires full-height left/right or full-width top/bottom tiles and live
+resizing (turn off **Hide content of windows when resizing**). Quarter tiles
+keep their usual behavior. Windows with aspect-ratio constraints or
+multi-pixel size increments along the resize axis resize independently.
 
 To switch back to Ubuntu's build:
 
@@ -57,6 +57,12 @@ nohup /usr/bin/xfwm4 --replace \
 
 APT updates Ubuntu's binary separately. To pick up new Xfwm4 fixes, rebuild
 with a patch tested against the newer source.
+
+## Snap shortcuts (optional)
+
+In **Settings → Window Manager → Keyboard**, assign **Super+Arrow** to
+the matching **Tile window** action for each direction. If **Super+Up**
+already runs **Fill Window**, move Fill Window to **Super+Shift+Up** first.
 
 ## Use it at login (optional)
 
