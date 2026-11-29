@@ -3,7 +3,7 @@
 Drag the edge between two snapped windows to resize both. This patch targets
 Xfwm4 **4.20.0** on **X11**. Tested on Ubuntu 26.04 with Xfce on X11.
 
-![Two blank Brave windows resize together as the blue divider is dragged left and right](assets/linked-resize.gif)
+![Two Brave windows resize together. After the left window closes, a new window snaps into the same gap.](assets/linked-resize.gif)
 
 ## Build on Ubuntu
 
@@ -38,6 +38,10 @@ nohup "$HOME/.local/opt/xfwm4-linked-resize-4.20.0/bin/xfwm4" --replace \
 Snap two windows to opposite halves of the same monitor, then left-drag
 their shared edge. The bar uses the GTK selection color and stops at either
 window's size limit. **Escape** cancels the drag.
+
+Move or close one window in a resized pair, then snap a replacement to
+that side to keep the split. If the replacement can't fit, it snaps to
+half width.
 
 Re-snap windows that were tiled before switching builds. Linked resize
 requires full-height tiles and live resizing (turn off **Hide content of

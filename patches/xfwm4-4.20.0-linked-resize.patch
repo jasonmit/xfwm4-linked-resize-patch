@@ -1,5 +1,114 @@
+diff --git a/src/client.c b/src/client.c
+index 2b85066..6e7f8c1 100644
+--- a/src/client.c
++++ b/src/client.c
+@@ -3288,10 +3288,68 @@ clientNewMaxState (Client *c, XWindowChanges *wc, int mode)
+     }
+ }
+ 
++static gint
++clientVacantTileWidth (Client *c, GdkRectangle full, tilePositionType tile)
++{
++    gboolean left = tile == TILE_LEFT;
++    tilePositionType opposite = left ? TILE_RIGHT : TILE_LEFT;
++    gint available = full.width;
++    GList *item;
++
++    for (item = c->screen_info->windows_stack; item; item = item->next)
++    {
++        Client *peer = item->data;
++        gint start, end;
++
++        if (peer == c || peer->win_workspace != c->win_workspace ||
++            (peer->tile_mode != tile && peer->tile_mode != opposite) ||
++            !FLAG_TEST (peer->xfwm_flags, XFWM_FLAG_VISIBLE) ||
++            FLAG_TEST (peer->flags, CLIENT_FLAG_FULLSCREEN | CLIENT_FLAG_SHADED) ||
++            frameExtentY (peer) != full.y || frameExtentHeight (peer) != full.height)
++        {
++            continue;
++        }
++
++        start = frameExtentX (peer) - full.x;
++        end = start + frameExtentWidth (peer);
++        if (start < 0 || end > full.width || start >= end)
++        {
++            continue;
++        }
++
++        /* Only inherit a split when the requested side is vacant. */
++        if (peer->tile_mode == tile && (left ? start == 0 : end == full.width))
++        {
++            return 0;
++        }
++        if (peer->tile_mode == opposite && (left ? end == full.width : start == 0))
++        {
++            available = MIN (available, left ? start : full.width - end);
++        }
++    }
++
++    return available == full.width ? 0 : available;
++}
++
+ static gboolean
+-clientNewTileSize (Client *c, XWindowChanges *wc, GdkRectangle rect, tilePositionType tile)
++clientNewTileSize (Client *c, XWindowChanges *wc, GdkRectangle rect, tilePositionType tile,
++                   gboolean reuse_split)
+ {
+     GdkRectangle full = clientMaxSpaceForGeometry (c, rect);
++    gint split = full.width / 2;
++
++    if (reuse_split && (tile == TILE_LEFT || tile == TILE_RIGHT))
++    {
++        gint available = clientVacantTileWidth (c, full, tile);
++        gint width = available - frameExtentLeft (c) - frameExtentRight (c);
++        gint height = full.height - frameExtentTop (c) - frameExtentBottom (c);
++
++        if (available > 0 && clientCheckWidth (c, width, FALSE) == width &&
++            clientCheckHeight (c, height, FALSE) == height)
++        {
++            split = tile == TILE_LEFT ? available : full.width - available;
++        }
++    }
+ 
+     switch (tile)
+     {
+@@ -3310,13 +3368,13 @@ clientNewTileSize (Client *c, XWindowChanges *wc, GdkRectangle rect, tilePositio
+         case TILE_LEFT:
+             wc->x = full.x + frameExtentLeft (c);
+             wc->y = full.y + frameExtentTop (c);
+-            wc->width = full.width / 2 - frameExtentLeft (c) - frameExtentRight (c);
++            wc->width = split - frameExtentLeft (c) - frameExtentRight (c);
+             wc->height = full.height - frameExtentTop (c) - frameExtentBottom (c);
+             break;
+         case TILE_RIGHT:
+-            wc->x = full.x + full.width / 2 + frameExtentLeft (c);
++            wc->x = full.x + split + frameExtentLeft (c);
+             wc->y = full.y + frameExtentTop (c);
+-            wc->width = full.width - full.width / 2 - frameExtentLeft (c) - frameExtentRight (c);
++            wc->width = full.width - split - frameExtentLeft (c) - frameExtentRight (c);
+             wc->height = full.height - frameExtentTop (c) - frameExtentBottom (c);
+             break;
+         case TILE_DOWN_LEFT:
+@@ -3742,7 +3800,7 @@ clientTile (Client *c, gint cx, gint cy, tilePositionType tile, gboolean send_co
+ 
+     old_flags = c->flags;
+     FLAG_UNSET (c->flags, CLIENT_FLAG_MAXIMIZED);
+-    if (!clientNewTileSize (c, &wc, rect, tile))
++    if (!clientNewTileSize (c, &wc, rect, tile, TRUE))
+     {
+         c->flags = old_flags;
+         return FALSE;
+@@ -3842,7 +3900,7 @@ clientRecomputeTileSize (Client *c)
+                                 frameY (c) + frameHeight (c) / 2,
+                                 &rect);
+ 
+-    if (!clientNewTileSize (c, &wc, rect, c->tile_mode))
++    if (!clientNewTileSize (c, &wc, rect, c->tile_mode, FALSE))
+     {
+         return;
+     }
 diff --git a/src/events.c b/src/events.c
-index 33d67ccf..2dcd36a2 100644
+index 33d67cc..2dcd36a 100644
 --- a/src/events.c
 +++ b/src/events.c
 @@ -1033,9 +1033,17 @@ handleButtonPress (DisplayInfo *display_info, XfwmEventButton *event)
@@ -29,7 +138,7 @@ index 33d67ccf..2dcd36a2 100644
  }
 -
 diff --git a/src/moveresize.c b/src/moveresize.c
-index 468215e6..77b5e917 100644
+index 468215e..77b5e91 100644
 --- a/src/moveresize.c
 +++ b/src/moveresize.c
 @@ -41,6 +41,7 @@
@@ -407,7 +516,7 @@ index 468215e6..77b5e917 100644
          if (FLAG_TEST (c->flags, CLIENT_FLAG_MAXIMIZED))
          {
 diff --git a/src/moveresize.h b/src/moveresize.h
-index f9bcce9c..5f2e5640 100644
+index f9bcce9..5f2e564 100644
 --- a/src/moveresize.h
 +++ b/src/moveresize.h
 @@ -46,6 +46,9 @@ void                     clientMoveWarp                         (Client *,
